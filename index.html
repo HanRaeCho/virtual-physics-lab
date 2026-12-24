@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D 외팔보 진동 공진 모드 가상 실험실 (3가지 가진 방식 + 암실 ON/OFF)</title>
+<style>
+  :root {
+    --bg-page: #f8fafc;
+    --bg-card: #ffffff;
+    --border-light: #e2e8f0;
+    --text-dark: #0f172a;
+    --text-gray: #64748b;
+    --accent-blue: #2563eb;
+    --accent-sky: #38bdf8;
+    --accent-orange: #ea580c;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-dark);
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 12px;
+  }
+
+  .widget-shell {
+    width: 100%;
+    max-width: 540px;
+    background-color: var(--bg-card);
+    border-radius: 20px;
+    border: 1px solid var(--border-light);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 3D 캔버스 뷰포트 영역 */
+  .viewport-box {
+    position: relative;
+    width: 100%;
+    height: 340px;
+    background-color: #05070c;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #webgl-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+
+  #webgl-canvas:active {
+    cursor: grabbing;
+  }
+
+  /* 상단 필 배지 및 일시정지 버튼 */
+  .top-overlay {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .status-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+
+  .status-pill .icon-sun {
+    color: #38bdf8;
+    font-size: 0.9rem;
+  }
+
+  .top-right-controls {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .circle-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background-color: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(8px);
+    color: #f8fafc;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  /* 3D 공간 추적 라벨 */
+  .floating-tag {
+    position: absolute;
+    background-color: rgba(241, 245, 249, 0.92);
+    color: #0f172a;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    transition: opacity 0.15s;
+    z-index: 4;
+  }
+
+  /* 하단 360도 시점 회전 안내 필 */
+  .bottom-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+    font-size: 0.73rem;
+    font-weight: 500;
+    padding: 5px 13px;
+    border-radius: 999px;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 5;
+  }
+
+  /* 3가지 가진 방식 선택 탭 */
+  .exciter-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 12px 16px 0 16px;
+    background-color: #ffffff;
+  }
+
+  .tab-btn {
+    padding: 9px 6px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background-color: #f1f5f9;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.25;
+    transition: all 0.15s;
+  }
+
+  .tab-btn.active {
+    background-color: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+  }
+
+  /* 2x2 계측 요약 카드 */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 10px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-light);
+    background-color: #ffffff;
+  }
+
+  .metric-cell {
+    text-align: center;
+  }
+
+  .metric-label {
+    font-size: 0.73rem;
+    color: var(--text-gray);
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .node-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #64748b;
+    display: inline-block;
+  }
+
+  .metric-value {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--text-dark);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 하단 컨트롤 섹션 */
+  .controls-body {
+    padding: 16px 18px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    background-color: #f8fafc;
+  }
+
+  .control-block label.block-title {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 7px;
+  }
+
+  select.mode-select {
+    width: 100%;
+    padding: 10px 14px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-dark);
+    background-color: #eef2f6;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 16px;
+    cursor: pointer;
+  }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 5px;
+    background: #cbd5e1;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #1d4ed8;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 5px rgba(29, 78, 216, 0.4);
+    cursor: pointer;
+  }
+
+  .slider-readout {
+    min-width: 124px;
+    text-align: right;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .action-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .pill-btn {
+    padding: 9px 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .pill-btn.active {
+    background-color: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+  }
+
+  .pill-btn.replace {
+    background-color: #fff7ed;
+    border-color: #fdba74;
+    color: #c2410c;
+  }
+
+  .pill-btn.zero-wear {
+    background-color: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #047857;
+    cursor: default;
+  }
+</style>
+</head>
+<body>
+
+<div class="widget-shell">
+  <!-- 상단 3D 뷰포트 -->
+  <div class="viewport-box" id="viewportBox">
+    <canvas id="webgl-canvas"></canvas>
+
+    <div class="top-overlay">
+      <div class="status-pill">
+        <span class="icon-sun">☼</span>
+        <span id="topStatusText">암실 모드 · 스트로보 조명 ON (장치 관측 가능)</span>
+      </div>
+      <div class="top-right-controls">
+        <button class="circle-btn" onclick="resetCameraView()" title="시점 초기화">3D</button>
+        <button class="circle-btn" id="playPauseBtn" onclick="togglePlayPause()" title="일시정지/재생">❚❚</button>
+      </div>
+    </div>
+
+    <div class="floating-tag" id="tagClamp">고정 클램프</div>
+    <div class="floating-tag" id="tagExciter">전자석 · 교류(AC) 전원</div>
+
+    <div class="bottom-hint">🖱 드래그하여 360° 시점 회전 · 휠 확대/축소</div>
+  </div>
+
+  <!-- 3가지 가진 방식 전환 탭 -->
+  <div class="exciter-tabs">
+    <button class="tab-btn active" id="tabElectromagnet" onclick="setExciterType('electromagnet')">대안 1 (무마모)<br>전자석 + AC 전원</button>
+    <button class="tab-btn" id="tabMagCam" onclick="setExciterType('magcam')">대안 2 (무마모)<br>동극 자석 반발 캠</button>
+    <button class="tab-btn" id="tabContactCam" onclick="setExciterType('contactcam')">기존 방식<br>돌출부 접촉 캠</button>
+  </div>
+
+  <!-- 중앙 2x2 계측 요약 패널 -->
+  <div class="metrics-grid">
+    <div class="metric-cell">
+      <div class="metric-label">가진 주파수 / 공진 상태</div>
+      <div class="metric-value" id="metricRpmState">480 RPM · 제1차 공진</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label"><span class="node-dot"></span> 마디점 (정지 노드)</div>
+      <div class="metric-value" id="metricNodes">0개 (끝단 최대 진동)</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label" id="metricThirdLabel">끝단 진폭 / 마모 상태</div>
+      <div class="metric-value" id="metricAmpHits">10.0 mm · 무마모(0%)</div>
+    </div>
+    <div class="metric-cell">
+      <div class="metric-label">스트로보 주파수</div>
+      <div class="metric-value" id="metricStrobeHz">8.0 Hz</div>
+    </div>
+  </div>
+
+  <!-- 하단 조작 패널 -->
+  <div class="controls-body">
+    <div class="control-block">
+      <label class="block-title" for="modeSelect">고유진동 모드 선택 (1차 · 2차 · 3차 · 4차 공진 바로가기)</label>
+      <select id="modeSelect" class="mode-select" onchange="onSelectMode(this.value)">
+        <option value="1" selected>1차 (480 RPM / 8.0 Hz)</option>
+        <option value="2">2차 (1,500 RPM / 25.0 Hz)</option>
+        <option value="3">3차 (2,940 RPM / 49.0 Hz)</option>
+        <option value="4">4차 (4,800 RPM / 80.0 Hz)</option>
+      </select>
+    </div>
+
+    <div class="control-block">
+      <label class="block-title" for="rpmSlider">가진 주파수 (모터 회전수 / AC 교류 주파수)</label>
+      <div class="slider-row">
+        <input type="range" id="rpmSlider" min="120" max="5400" step="10" value="480" oninput="onRpmInput(this.value)">
+        <span class="slider-readout" id="rpmReadout">480 RPM (8.0 Hz)</span>
+      </div>
+    </div>
+
+    <div class="control-block">
+      <label class="block-title" for="offsetSlider">스트로보 주파수 편차</label>
+      <div class="slider-row">
+        <input type="range" id="offsetSlider" min="-1.0" max="1.0" step="0.1" value="0.0" oninput="onOffsetInput(this.value)">
+        <span class="slider-readout" id="offsetReadout">0.0 Hz</span>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="pill-btn active" id="btnDark" onclick="toggleDarkMode()">암실 모드: ON</button>
+      <button class="pill-btn active" id="btnStrobe" onclick="toggleStrobeMode()">스트로보: ON</button>
+      <button class="pill-btn zero-wear" id="btnWearAction" onclick="replaceWornParts()">비접촉 무마모 (0%)</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+  const MODES = {
+    1: { rpm: 480,  beta: 1.875104, nodes: '0개 (끝단 최대 진동)' },
+    2: { rpm: 1500, beta: 4.694091, nodes: '1개 (x/L = 0.78)' },
+    3: { rpm: 2940, beta: 7.854757, nodes: '2개 (0.50, 0.87)' },
+    4: { rpm: 4800, beta: 10.99554, nodes: '3개 (0.36, 0.64, 0.91)' }
+  };
+
+  const state = {
+    exciterType: 'electromagnet', // 'electromagnet' | 'magcam' | 'contactcam'
+    rpm: 480,
+    offsetHz: 0.0,
+    darkMode: true,
+    strobeOn: true,
+    paused: false,
+    phaseAngle: Math.PI * 0.35,
+    hitCount: 0,
+    wear: 0,
+    cycleAccumulator: 0
+  };
+
+  const container = document.getElementById('viewportBox');
+  const canvas = document.getElementById('webgl-canvas');
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x04070d);
+
+  const camera = new THREE.PerspectiveCamera(35, container.clientWidth / container.clientHeight, 0.1, 100);
+  camera.position.set(-0.35, 0.88, 5.15);
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0.15, 0.05, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.update();
+
+  function resetCameraView() {
+    camera.position.set(-0.35, 0.88, 5.15);
+    controls.target.set(0.15, 0.05, 0);
+    controls.update();
+  }
+
+  // 조명
+  const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.12);
+  scene.add(ambientLight);
+
+  const roomDirLight = new THREE.DirectionalLight(0xffffff, 0.15);
+  roomDirLight.position.set(2, 5, 4);
+  scene.add(roomDirLight);
+
+  const strobeLight = new THREE.SpotLight(0x7dd3fc, 2.7, 14, Math.PI / 3.8, 0.55, 1.0);
+  strobeLight.position.set(1.35, 1.85, 0.65);
+  strobeLight.target.position.set(0.05, 0.1, 0);
+  strobeLight.castShadow = true;
+  scene.add(strobeLight);
+  scene.add(strobeLight.target);
+
+  // 바닥 실험대
+  const tableMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 0.14, 1.8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.6 })
+  );
+  tableMesh.position.set(0.25, -0.78, 0);
+  tableMesh.receiveShadow = true;
+  scene.add(tableMesh);
+
+  // 좌측 고정 클램프 (x = -1.25) — 우측 스트로보 아래 공간은 완전히 비움
+  const clampMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+  const clampLower = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.84, 0.54), clampMat);
+  clampLower.position.set(-1.25, -0.30, 0);
+  clampLower.castShadow = true;
+  scene.add(clampLower);
+
+  const clampUpper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.54), clampMat);
+  clampUpper.position.set(-1.25, 0.25, 0);
+  clampUpper.castShadow = true;
+  scene.add(clampUpper);
+
+  // 단일 수평 외팔보 철판 (넓적한 면이 바닥과 평행, x = -1.96 ~ +2.05)
+  const segX = 150;
+  const beamGeo = new THREE.BoxGeometry(4.01, 0.022, 0.30, segX, 1, 1);
+  const pos = beamGeo.attributes.position;
+  const origX = new Float32Array(pos.count);
+  const origY = new Float32Array(pos.count);
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + 0.045; // [-1.96, +2.05]
+    origX[i] = x;
+    origY[i] = pos.getY(i);
+    pos.setX(i, x);
+  }
+
+  const beamMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.4,
+    metalness: 0.75,
+    roughness: 0.2
+  });
+  const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+  beamMesh.position.y = 0.155;
+  beamMesh.castShadow = true;
+  scene.add(beamMesh);
+
+  // 대안 2용: 좌측 돌출부 철판 밑면 부착 영구자석 (동일 자극 N극)
+  const beamUndersideMagnet = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.032, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.25 })
+  );
+  beamUndersideMagnet.position.set(-1.82, 0.128, 0);
+  beamUndersideMagnet.visible = false;
+  scene.add(beamUndersideMagnet);
+
+  // =========================================================
+  // 대안 1 그룹: 좌측 돌출부 아래 구리 코일 전자석 + 교류 전원 발생기
+  // =========================================================
+  const electromagnetGroup = new THREE.Group();
+  const coreMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 0.62, 24),
+    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 })
+  );
+  coreMesh.position.set(-1.82, -0.38, 0);
+  electromagnetGroup.add(coreMesh);
+
+  const coilMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.35,
+    metalness: 0.75,
+    roughness: 0.25
+  });
+  const coilMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.40, 28), coilMat);
+  coilMesh.position.set(-1.82, -0.35, 0);
+  electromagnetGroup.add(coilMesh);
+
+  // 교류(AC) 전원 발생기 모듈 (좌측 하단)
+  const acBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.26, 0.36),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+  );
+  acBox.position.set(-2.32, -0.58, 0);
+  electromagnetGroup.add(acBox);
+
+  const acScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.26, 0.11),
+    new THREE.MeshBasicMaterial({ color: 0x10b981 })
+  );
+  acScreen.position.set(-2.32, -0.56, 0.185);
+  electromagnetGroup.add(acScreen);
+  scene.add(electromagnetGroup);
+
+  // =========================================================
+  // 대안 2 및 기존 방식용: 회전 캠 및 모터 그룹 (x = -1.82)
+  // =========================================================
+  const camSystemGroup = new THREE.Group();
+  const camX = -1.82;
+  const camY = -0.185;
+
+  const motorBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.17, 0.38, 24),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.5 })
+  );
+  motorBody.rotation.x = Math.PI / 2;
+  motorBody.position.set(camX, camY, -0.28);
+  camSystemGroup.add(motorBody);
+
+  const camRotor = new THREE.Group();
+  camRotor.position.set(camX, camY, 0);
+
+  function buildCamRotor(isRepulsiveMag, wearRatio) {
+    while (camRotor.children.length > 0) camRotor.remove(camRotor.children[0]);
+
+    const shape = new THREE.Shape();
+    const segs = 64;
+    // 비접촉 반발 캠은 공극 확보를 위해 반경을 약간 작게 설정
+    const r0 = isRepulsiveMag ? 0.175 : 0.215;
+    const lift = isRepulsiveMag ? 0.105 : 0.135 * (1 - wearRatio * 0.25);
+
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const rel = Math.atan2(Math.sin(a), Math.cos(a));
+      const lobe = Math.exp(-Math.pow(rel / 0.5, 2)) * lift;
+      const r = r0 + lobe;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.22,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      steps: 1,
+      bevelSize: 0.006,
+      bevelThickness: 0.006
+    });
+    geo.translate(0, 0, -0.11);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: isRepulsiveMag ? 0x64748b : 0xea580c,
+      emissive: isRepulsiveMag ? 0x1e293b : 0x9a3412,
+      emissiveIntensity: 0.35,
+      metalness: 0.55,
+      roughness: 0.3
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    camRotor.add(mesh);
+
+    // 대안 2: 캠 돌출부 끝에 동일 극성(N극) 영구자석 삽입
+    if (isRepulsiveMag) {
+      const camPoleMagnet = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, 0.09, 0.225),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.2 })
+      );
+      camPoleMagnet.position.set(r0 + lift - 0.015, 0, 0);
+      camRotor.add(camPoleMagnet);
+    }
+
+    const pin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.04, 0.26, 16),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 })
+    );
+    pin.rotation.x = Math.PI / 2;
+    camRotor.add(pin);
+  }
+
+  buildCamRotor(false, 0);
+  camSystemGroup.add(camRotor);
+  camSystemGroup.visible = false;
+  scene.add(camSystemGroup);
+
+  // 오일러-베르누이 외팔보 고유 모드 형상
+  function modeShape(m, xi) {
+    const b = MODES[m].beta;
+    const bx = b * xi;
+    const sigma = (Math.sinh(b) - Math.sin(b)) / (Math.cosh(b) + Math.cos(b));
+    const val = (Math.cosh(bx) - Math.cos(bx)) - sigma * (Math.sinh(bx) - Math.sin(bx));
+    const tip = (Math.cosh(b) - Math.cos(b)) - sigma * (Math.sinh(b) - Math.sin(b));
+    return val / tip;
+  }
+
+  function evaluateVibration(rpm) {
+    const wearScale = state.exciterType === 'contactcam'
+      ? Math.max(0.3, 1 - (state.wear / 100) * 0.7)
+      : 1.0;
+
+    const amps = {};
+    let bestMode = 1;
+    let bestAmp = 0;
+
+    [1, 2, 3, 4].forEach((m) => {
+      const f0 = MODES[m].rpm;
+      const ratio = rpm / f0;
+      const zeta = 0.02;
+      const mag = 1 / Math.sqrt(Math.pow(1 - ratio * ratio, 2) + Math.pow(2 * zeta * ratio, 2));
+      const baseVisual = m === 1 ? 0.30 : (m === 2 ? 0.22 : (m === 3 ? 0.16 : 0.11));
+      const a = Math.min(baseVisual, baseVisual * 0.04 * mag) * wearScale;
+      amps[m] = a;
+      if (a > bestAmp) {
+        bestAmp = a;
+        bestMode = m;
+      }
+    });
+
+    const isRes = Math.abs(rpm - MODES[bestMode].rpm) <= MODES[bestMode].rpm * 0.06;
+    return { amps, bestMode, bestAmp, isRes };
+  }
+
+  // 가진 방식 전환
+  function setExciterType(type) {
+    state.exciterType = type;
+
+    document.getElementById('tabElectromagnet').classList.toggle('active', type === 'electromagnet');
+    document.getElementById('tabMagCam').classList.toggle('active', type === 'magcam');
+    document.getElementById('tabContactCam').classList.toggle('active', type === 'contactcam');
+
+    electromagnetGroup.visible = (type === 'electromagnet');
+    camSystemGroup.visible = (type === 'magcam' || type === 'contactcam');
+    beamUndersideMagnet.visible = (type === 'magcam');
+
+    if (type === 'magcam') {
+      buildCamRotor(true, 0);
+      document.getElementById('tagExciter').textContent = '동극 자석 비접촉 반발 캠 (N↔N)';
+    } else if (type === 'contactcam') {
+      buildCamRotor(false, state.wear / 100);
+      document.getElementById('tagExciter').textContent = '돌출부 접촉 캠';
+    } else {
+      document.getElementById('tagExciter').textContent = '전자석 · 교류(AC) 전원';
+    }
+
+    updateLabels();
+  }
+
+  function onSelectMode(val) {
+    const m = Number(val);
+    state.rpm = MODES[m].rpm;
+    document.getElementById('rpmSlider').value = state.rpm;
+    updateLabels();
+  }
+
+  function onRpmInput(val) {
+    state.rpm = Number(val);
+    let closest = 1;
+    let minDiff = Infinity;
+    [1, 2, 3, 4].forEach((m) => {
+      const diff = Math.abs(state.rpm - MODES[m].rpm);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closest = m;
+      }
+    });
+    document.getElementById('modeSelect').value = String(closest);
+    updateLabels();
+  }
+
+  function onOffsetInput(val) {
+    state.offsetHz = Number(val);
+    updateLabels();
+  }
+
+  function togglePlayPause() {
+    state.paused = !state.paused;
+    document.getElementById('playPauseBtn').textContent = state.paused ? '▶' : '❚❚';
+  }
+
+  function toggleDarkMode() {
+    state.darkMode = !state.darkMode;
+    const btn = document.getElementById('btnDark');
+    btn.textContent = state.darkMode ? '암실 모드: ON' : '암실 모드: OFF';
+    btn.classList.toggle('active', state.darkMode);
+    updateLabels();
+  }
+
+  function toggleStrobeMode() {
+    state.strobeOn = !state.strobeOn;
+    const btn = document.getElementById('btnStrobe');
+    btn.textContent = state.strobeOn ? '스트로보: ON' : '스트로보: OFF';
+    btn.classList.toggle('active', state.strobeOn);
+    updateLabels();
+  }
+
+  function replaceWornParts() {
+    if (state.exciterType !== 'contactcam') return;
+    state.wear = 0;
+    state.hitCount = 0;
+    buildCamRotor(false, 0);
+    updateLabels();
+  }
+
+  function updateLabels() {
+    const hz = (state.rpm / 60).toFixed(1);
+    document.getElementById('rpmReadout').textContent = `${state.rpm.toLocaleString()} RPM (${hz} Hz)`;
+    document.getElementById('offsetReadout').textContent = `${state.offsetHz >= 0 ? '+' : ''}${state.offsetHz.toFixed(1)} Hz`;
+
+    const strobeFreq = Math.max(0.1, Number(hz) + state.offsetHz).toFixed(1);
+    document.getElementById('metricStrobeHz').textContent = `${strobeFreq} Hz`;
+
+    const { bestMode, bestAmp, isRes } = evaluateVibration(state.rpm);
+    const ampMm = (bestAmp * 33).toFixed(1);
+
+    document.getElementById('metricRpmState').textContent = isRes
+      ? `${state.rpm.toLocaleString()} RPM · 제${bestMode}차 공진`
+      : `${state.rpm.toLocaleString()} RPM · 비공진 진동`;
+
+    document.getElementById('metricNodes').textContent = isRes
+      ? MODES[bestMode].nodes
+      : '비공진 (고정 마디점 미형성)';
+
+    const wearBtn = document.getElementById('btnWearAction');
+    if (state.exciterType === 'contactcam') {
+      document.getElementById('metricThirdLabel').textContent = '끝단 진폭 / 누적 타격';
+      document.getElementById('metricAmpHits').textContent = `${ampMm} mm · ${state.hitCount}회`;
+      wearBtn.className = 'pill-btn replace';
+      wearBtn.textContent = `캠·철판 교체 (${Math.round(state.wear)}%)`;
+    } else {
+      document.getElementById('metricThirdLabel').textContent = '끝단 진폭 / 마모 상태';
+      document.getElementById('metricAmpHits').textContent = `${ampMm} mm · 무마모(0%)`;
+      wearBtn.className = 'pill-btn zero-wear';
+      wearBtn.textContent = '비접촉 무마모 (0%)';
+    }
+
+    const topText = document.getElementById('topStatusText');
+    if (state.darkMode && state.strobeOn) {
+      topText.textContent = '암실 모드 · 스트로보 조명 ON (장치 관측 가능)';
+    } else if (state.darkMode && !state.strobeOn) {
+      topText.textContent = '암실 모드 · 스트로보 조명 OFF (암전 상태)';
+    } else {
+      topText.textContent = state.strobeOn
+        ? '일반 조명 · 스트로보 조명 ON'
+        : '일반 조명 · 스트로보 조명 OFF';
+    }
+  }
+
+  // 3D 추적 라벨 투영
+  const tagClamp = document.getElementById('tagClamp');
+  const tagExciter = document.getElementById('tagExciter');
+  const vecClamp = new THREE.Vector3(-1.25, 0.56, 0);
+  const vecExciter = new THREE.Vector3(-1.82, -0.58, 0.12);
+
+  function updateFloatingTags(isVisible) {
+    if (!isVisible) {
+      tagClamp.style.opacity = '0';
+      tagExciter.style.opacity = '0';
+      return;
+    }
+    tagClamp.style.opacity = '1';
+    tagExciter.style.opacity = '1';
+
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+
+    const p1 = vecClamp.clone().project(camera);
+    tagClamp.style.left = `${(p1.x * 0.5 + 0.5) * w}px`;
+    tagClamp.style.top = `${(-p1.y * 0.5 + 0.5) * h}px`;
+
+    const p2 = vecExciter.clone().project(camera);
+    tagExciter.style.left = `${(p2.x * 0.5 + 0.5) * w}px`;
+    tagExciter.style.top = `${(-p2.y * 0.5 + 0.5) * h}px`;
+  }
+
+  let lastFrame = performance.now();
+  let lastWearMeshStep = 0;
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    const freqHz = state.rpm / 60;
+
+    if (!state.paused) {
+      if (state.strobeOn) {
+        const visualSpeed = 2 * Math.PI * state.offsetHz;
+        state.phaseAngle = (state.phaseAngle + visualSpeed * dt) % (Math.PI * 2);
+        if (state.phaseAngle < 0) state.phaseAngle += Math.PI * 2;
+      } else {
+        const simSpeed = Math.min(2 * Math.PI * freqHz, 2 * Math.PI * 14);
+        state.phaseAngle = (state.phaseAngle + simSpeed * dt) % (Math.PI * 2);
+      }
+
+      if (state.exciterType === 'contactcam') {
+        state.cycleAccumulator += freqHz * dt;
+        if (state.cycleAccumulator >= 1) {
+          const hits = Math.floor(state.cycleAccumulator);
+          state.hitCount += hits;
+          state.cycleAccumulator -= hits;
+          state.wear = Math.min(100, state.wear + hits * 0.015);
+
+          if (Math.floor(state.wear / 10) > lastWearMeshStep) {
+            lastWearMeshStep = Math.floor(state.wear / 10);
+            buildCamRotor(false, state.wear / 100);
+          }
+          updateLabels();
+        }
+      }
+    }
+
+    // 암실 및 스트로보 조명 연동
+    let sceneVisible = true;
+    if (state.darkMode) {
+      scene.background.setHex(0x03050a);
+      ambientLight.intensity = 0.0;
+      roomDirLight.intensity = 0.0;
+      if (state.strobeOn) {
+        strobeLight.intensity = 2.8;
+        beamMat.emissiveIntensity = 0.42;
+      } else {
+        strobeLight.intensity = 0.0;
+        beamMat.emissiveIntensity = 0.0;
+        sceneVisible = false;
+      }
+    } else {
+      scene.background.setHex(0x1e293b);
+      ambientLight.intensity = 0.75;
+      roomDirLight.intensity = 0.9;
+      strobeLight.intensity = state.strobeOn ? 1.4 : 0.0;
+      beamMat.emissiveIntensity = 0.25;
+    }
+
+    // 가진 방식별 애니메이션 및 좌측 돌출부 변위
+    const sinA = Math.sin(state.phaseAngle);
+    let leftTipDy = 0;
+
+    if (state.exciterType === 'electromagnet') {
+      // 전자석 교류 자속 맥동 시각화 및 주기적 자기 인력
+      const pulse = 0.5 + 0.5 * sinA;
+      coilMat.emissiveIntensity = sceneVisible ? (0.2 + pulse * 0.65) : 0.0;
+      leftTipDy = -pulse * 0.055; // 아래쪽 전자석으로 당겨짐
+    } else if (state.exciterType === 'magcam') {
+      // 동극 자석 비접촉 반발 캠 회전 (공극 유지하며 반발력으로 밀어올림)
+      camRotor.rotation.z = state.phaseAngle;
+      const repulse = sinA > 0.45 ? (sinA - 0.45) * 0.11 : 0;
+      leftTipDy = repulse;
+      beamUndersideMagnet.position.y = 0.155 - 0.025 + leftTipDy * 0.72;
+    } else {
+      // 기존 접촉식 캠 회전
+      camRotor.rotation.z = state.phaseAngle;
+      const wearRatio = state.wear / 100;
+      leftTipDy = sinA > 0.6 ? (sinA - 0.6) * 0.14 * (1 - wearRatio * 0.3) : 0;
+    }
+
+    // 단일 수평 외팔보 탄성 굽힘 변형
+    const { amps } = evaluateVibration(state.rpm);
+    const clampX = -1.25;
+    const leftX = -1.96;
+    const rightX = 2.05;
+    const span = rightX - clampX;
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = origX[i];
+      let dy = 0;
+      if (x < clampX) {
+        const t = (clampX - x) / (clampX - leftX);
+        dy = Math.pow(t, 2) * leftTipDy;
+      } else {
+        const xi = (x - clampX) / span;
+        dy = (
+          amps[1] * modeShape(1, xi) +
+          amps[2] * modeShape(2, xi) +
+          amps[3] * modeShape(3, xi) +
+          amps[4] * modeShape(4, xi)
+        ) * sinA;
+      }
+      pos.setY(i, origY[i] + dy);
+    }
+    pos.needsUpdate = true;
+    beamGeo.computeVertexNormals();
+
+    controls.update();
+    renderer.render(scene, camera);
+    updateFloatingTags(sceneVisible);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  });
+
+  setExciterType('electromagnet');
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>
